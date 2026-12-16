@@ -13,6 +13,7 @@
  * The TYPO3 project - inspiring people to share!
  */
 
+use TYPO3\CMS\Core\Schema\Struct\SelectItem;
 use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 
 defined('TYPO3') or die();
@@ -20,11 +21,12 @@ defined('TYPO3') or die();
 ExtensionManagementUtility::addTcaSelectItem(
     'be_users',
     'file_permissions',
-    [
-        'label' => 'LLL:EXT:admiral_cloud_connector/Resources/Private/Language/locallang_be.xlf:be_users.file_permissions.folder_add_via_admiral_cloud',
-        'value' => 'addFileViaAdmiralCloud',
-        'icon' => 'permissions-admiral_cloud-browser',
-    ],
+    new SelectItem(
+        type: 'select',
+        label: 'LLL:EXT:admiral_cloud_connector/Resources/Private/Language/locallang_be.xlf:be_users.file_permissions.folder_add_via_admiral_cloud',
+        value: 'addFileViaAdmiralCloud',
+        icon: 'permissions-admiral_cloud-browser',
+    ),
     'addFile',
     'after',
 );
