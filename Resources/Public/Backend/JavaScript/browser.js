@@ -9,6 +9,12 @@ import labels from '~labels/admiral_cloud_connector.be';
 import '@typo3/backend/element/progress-bar-element.js';
 
 /**
+ * AdmiralCloud posts one MEDIA message per selected asset. Messages are collected until no new
+ * message arrived within this period (in ms) before the modal is closed and media are processed.
+ */
+const MEDIA_COLLECT_DELAY = 300;
+
+/**
  * The AdmiralCloud browser.
  *
  * It owns exactly one persistent AdmiralCloud iframe. That iframe is created once and never
@@ -27,6 +33,13 @@ class Browser {
     this.host = null;
     this.iframe = null;
     this.readyCallbacks = [];
+
+    // MEDIA messages received from the iframe that are not yet dispatched
+    this.pendingMedia = [];
+    this.pendingMediaTimeout = null;
+
+    // Serializes addMedia() calls so that multiple selected assets are imported in selection order
+    this.addMediaQueue = Promise.resolve();
 
     this.initialize();
   }
@@ -55,7 +68,7 @@ class Browser {
       }
 
       if (target && media && !modus) {
-        void this.addMedia(target, media);
+        this.addMediaQueue = this.addMediaQueue.then(() => this.addMedia(target, media));
       }
 
       if (target && media && modus === 'crop') {
@@ -338,21 +351,50 @@ class Browser {
 
       // Receive Media
       if (data.command === 'MEDIA') {
-        const event = new CustomEvent('AdmiralCloudBrowserAddMedia', {
-          detail: {
-            target: this.config.irreObject,
-            media: data,
-            modus: this.config.modus,
-          },
-        });
-
-        try {
-          top.document.dispatchEvent(event);
-        } finally {
-          Modal.dismiss();
-        }
+        this.receiveMedia(data);
       }
     });
+  }
+
+  /**
+   * Collect a received MEDIA message.
+   *
+   * AdmiralCloud sends one message per selected asset, so the modal must stay open (dismissing it detaches and thus
+   * reloads the iframe, which drops all remaining messages) until all messages of the current selection are received.
+   *
+   * @param {Object} media
+   * @private
+   */
+  receiveMedia(media) {
+    this.pendingMedia.push(media);
+
+    clearTimeout(this.pendingMediaTimeout);
+    this.pendingMediaTimeout = setTimeout(() => this.dispatchPendingMedia(), MEDIA_COLLECT_DELAY);
+  }
+
+  /**
+   * @private
+   */
+  dispatchPendingMedia() {
+    const {irreObject: target, modus} = this.config;
+    let mediaList = this.pendingMedia.splice(0);
+
+    this.pendingMediaTimeout = null;
+
+    // Cropping and RTE links can only handle a single asset
+    if (modus) {
+      mediaList = mediaList.slice(0, 1);
+    }
+
+    try {
+      mediaList.forEach((media) => {
+        top.document.dispatchEvent(new CustomEvent('AdmiralCloudBrowserAddMedia', {
+          detail: {target, media, modus},
+        }));
+      });
+    } finally {
+      Modal.dismiss();
+    }
   }
 
   /**
