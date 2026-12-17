@@ -205,6 +205,7 @@ class AdmiralCloudService implements SingletonInterface
         }
 
         $mediaInfo = [];
+        $originalFiles = [];
 
         foreach ($fileInfo as $file) {
             $mediaInfoForCurrentFile = [
@@ -229,7 +230,13 @@ class AdmiralCloudService implements SingletonInterface
                 'keywords' => '',
             ];
 
-            if (!isset($mediaInfo[$file->mediaContainerId])) {
+            // Prefer the original file (source "user") over generated previews (source "transcoder")
+            if (($file->source ?? null) === 'user') {
+                $mediaInfo[$file->mediaContainerId] = $mediaInfoForCurrentFile;
+                $originalFiles[$file->mediaContainerId] = true;
+            } elseif (isset($originalFiles[$file->mediaContainerId])) {
+                continue;
+            } elseif (!isset($mediaInfo[$file->mediaContainerId])) {
                 $mediaInfo[$file->mediaContainerId] = $mediaInfoForCurrentFile;
             } else {
                 $mediaInfo[$file->mediaContainerId] = array_replace(
